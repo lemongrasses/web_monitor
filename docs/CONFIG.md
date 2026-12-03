@@ -135,6 +135,8 @@ access:
 |-----|---------|---------|
 | `allowed_clients` | `[]` | IP addresses or CIDRs (e.g. `192.0.2.0/24`) of the computers allowed to open the product and maintenance views. Anyone else gets `403 Forbidden`. `127.0.0.1` (this Jetson) is always allowed. Empty = no restriction. |
 
+| `security` | `auto` | Master switch of the maintenance password and of `allowed_clients`. `auto`: on, unless the installer switched it off (`deploy/install.sh --dev` or `--without-security`, saved as `no-security` in `config/installed-options`). `true` / `false` decide here, whatever the installer says. Off is for a development machine: no password is asked and any client may open the pages; the password file and `allowed_clients` are kept and apply again when it is on. |
+
 Put the external computer on the sensor LAN here. Phones on the Wi-Fi hotspot are added
 automatically (`wifi.hotspot.allow_clients`, section 4.5a). It is an access filter, not
 authentication: it does not protect against a computer that spoofs that address on the same LAN.
@@ -144,9 +146,10 @@ authentication: it does not protect against a computer that spoofs that address 
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `udp_bind` | `127.0.0.1:9000` | Where the dashboard listens for AIO NAV packets. `aio_nav_node` always sends to `127.0.0.1:9000`, so leave this unchanged. The dashboard is the only listener: the AIO Nav desktop app (`aio-nav-ui`) binds the same port, so do not run it together with the dashboard. |
-| `aio_nav_config` | `auto` | Path to AIO NAV's `aio_nav.yaml`. The dashboard reads the UDP destination (`output_udp`) and rate (`output_rate`) from it to display them. `auto` searches `/home/*/aio-nav-ros/install/...` and `~/.local/opt/aio-nav-ros/...` and uses the newest file. The `AIO_NAV_CONFIG` environment variable also works. Edits to the file are picked up within about 2 s, and **Start** / **Restart** always re-read it first, so AIO NAV starts with what is on disk. If the edit changes the ROS domain or localhost setting of the mode in use, the dashboard restarts itself after the start (a few seconds; AIO NAV keeps running) so its own ROS connection follows. |
+| `aio_nav_config` | `auto` | Path to AIO NAV's `aio_nav.yaml`. The dashboard reads the UDP destination (`output_udp`) and rate (`output_rate`) from it to display them. `auto` searches `/home/*/<clone>/install/<pkg>/...` and `~/.local/opt/<name>/<pkg>/...` for both navigation packages (`aio_nav_ros`, `aio_core_nav`) and uses the newest file. The `AIO_NAV_CONFIG` environment variable also works. Edits to the file are picked up within about 2 s, and **Start** / **Restart** always re-read it first, so AIO NAV starts with what is on disk. If the edit changes the ROS domain or localhost setting of the mode in use, the dashboard restarts itself after the start (a few seconds; AIO NAV keeps running) so its own ROS connection follows. |
 | `expected_rate_hz` | `null` | Expected packet rate. `null` = use `output_rate` from `aio_nav.yaml`. |
 | `service` | `aio_nav` | Which entry in `services` is AIO NAV. |
+| `package` | `auto` | Which navigation package AIO NAV is: `auto` = the one whose install is found (read from the config file's `share/<pkg>/` folder), or `aio_nav_ros` / `aio_core_nav` to pick one when both are installed. Everything else follows: the `lib/<pkg>/` folder, the wrapper (`aio_nav_ros` ships `aio-nav` / `aio-nav-dso`; for `aio_core_nav` the dashboard's own `bin/aio-nav` starts `aio_nav_node`) and the `output/` folder. Maintenance > ROS 2 and Network show the detected package. |
 | `allow_control` | `true` (built-in: `false`) | `true` shows **Start / Restart / Stop** for AIO NAV on the Overview page. **Start** launches the filter and then DSO, **Stop** stops both, exactly like the AIO Nav desktop app (it does nothing for a process that is already running, so it never doubles one started from the app). The programs are the `aio-nav` and `aio-nav-dso` wrappers in the aio-nav-ros `install/` folder; no source code is needed. Stop and Restart ask for a second click. Only computers in `access.allowed_clients` can reach the page. |
 | `control_group` | `[aio_nav, dso]` | Which `services` entries Start/Stop acts on, in start order. Each needs a `launch` setting. |
 | `startup_grace_s` | `3.0` | For this long after the dashboard starts, it shows "Unknown" while it is still checking whether AIO NAV runs. |
@@ -243,7 +246,7 @@ and the automatic start never gives up.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `enabled` | `true` | Start AIO NAV and DSO (`nav.control_group`) by itself. Needs `nav.allow_control: true`: the shipped config sets it, the built-in default does not, so without that line nothing starts by itself. `false` = Start / Stop by hand only. |
+| `enabled` | `auto` | Start AIO NAV and DSO (`nav.control_group`) by itself. `auto`: yes, unless the installer switched it off (`deploy/install.sh --dev` or `--without-autostart`, saved as `no-autostart`); `true` / `false` decide here instead. Needs `nav.allow_control: true`: the shipped config sets it, the built-in default does not, so without that line nothing starts by itself. Off = Start / Stop by hand only (Overview page). |
 | `prerequisites` | `[imu]` | Readiness conditions (see 4.2a, e.g. `imu`, `gnss`) that must hold before a start, so AIO NAV does not start while the sensors are still coming up. |
 | `prerequisite_stable_s` | `2.0` | How long the prerequisites must hold. |
 | `prerequisite_timeout_s` | `120` | A prerequisite still missing after this is a **Fault** (for example *IMU data not available after 120 s*). It keeps waiting and starts as soon as the prerequisite appears. Waiting for the vehicle to be still or for the clock is never a fault. |
@@ -319,7 +322,7 @@ The shipped config:
 
 ```yaml
 services:
-  aio_nav:   { label: AIO NAV, unit: aio-nav.service, process_pattern: '^[^ ]*lib/aio_nav_ros/aio_nav_node', launch: aio-nav }
+  aio_nav:   { label: AIO NAV, unit: aio-nav.service, process_pattern: '^[^ ]*lib/(aio_nav_ros|aio_core_nav)/aio_nav_node', launch: aio-nav }
   dso:       { label: DSO, process_pattern: '^[^ ]*lib/dso_ros/dso_live', launch: aio-nav-dso, optional: true }
   drivers:   { label: Sensor drivers, user_unit: openrtk330-basler-drivers.service, process_pattern: '^[^ ]*aceinna_openrtk330_driver_node', optional: true }
   camera:    { label: Camera driver, process_pattern: '^[^ ]*pylon_ros2_camera_wrapper' }
@@ -336,7 +339,7 @@ the IMU / GNSS driver. There is no LiDAR entry; add one with the LiDAR (section 
 | `unit` | systemd unit name (`systemctl status <unit>`). |
 | `process_pattern` | Optional. Also counts the service as running when a process's full command line matches this regular expression (`pgrep -f`). AIO NAV uses this, so starting it from the AIO Nav desktop app is detected too. The shipped patterns start with `'^[^ ]*'`: the program path must be the first word of the command line, so an editor, `tail` or a shell that only mentions the path does not count. Keep the quotes. |
 | `restartable` | `true` adds a **Restart driver** button on the Camera or LiDAR page (needs a `unit` or a `user_unit`). For a system `unit`, re-run the installer after changing this (section 2): the restart goes through sudo. A `user_unit` is restarted with `systemctl --user` and needs no re-run. |
-| `launch` | Name of a wrapper in the aio-nav-ros `install/aio_nav_ros/lib/aio_nav_ros/` folder (`aio-nav`, `aio-nav-dso`), or an absolute path. Lets the dashboard start and stop this program, which is found again by its `process_pattern`. The program runs as the dashboard's user in its own session; its ROS domain comes from `aio_nav.yaml`, not from the dashboard. Output goes to `logs/<name>.log`. The dashboard service uses `KillMode=process`, so AIO NAV keeps running when the dashboard restarts. |
+| `launch` | Name of a wrapper in the navigation package's `install/<pkg>/lib/<pkg>/` folder (`aio-nav`, `aio-nav-dso`; `aio_nav_ros` has them), else in the dashboard's `bin/` (`aio-nav` for `aio_core_nav`), or an absolute path. Lets the dashboard start and stop this program, which is found again by its `process_pattern`. The program runs as the dashboard's user in its own session; its ROS domain comes from `aio_nav.yaml`, not from the dashboard. Output goes to `logs/<name>.log`. The dashboard service uses `KillMode=process`, so AIO NAV keeps running when the dashboard restarts. |
 | `optional` | `true` means the program being stopped is not a warning (used for DSO). |
 | `user_unit` | Name of a systemd **user** unit (`systemctl --user`), such as `openrtk330-basler-drivers.service` (the camera and IMU/GNSS drivers). It adds a **Sensor drivers** panel with Start / Stop / Restart on **Maintenance > ROS 2**, so the live drivers can be stopped before playing a bag (otherwise live and recorded data mix). It runs as the dashboard's user, with no sudo. Stop and Restart ask for confirmation; the driver unit waits about 15 s before the drivers publish. |
 
@@ -424,6 +427,9 @@ Rules:
   password on the Maintenance page. Every change is recorded in the event log; the Wi-Fi password
   is never logged, shown or returned.
 - A failed change that never left the current network does not drop it: the page says *Still on …*.
+- **Disconnect:** both pages have a *Disconnect* button while a network is joined. The saved profile
+  (and its password) is kept, but the Wi-Fi stays off until a network is chosen again or the device
+  is restarted (`nmcli device disconnect`). The same cable rule and confirm apply.
 
 **Hotspot** (`wifi.hotspot`, installer part `hotspot`): on **Maintenance → Network** the Wi-Fi can
 become a network of its own for phones and tablets instead of joining one (one radio cannot do
@@ -439,6 +445,27 @@ until it is stopped there. Phones open `http://10.42.0.1:8080`.
 | `hotspot.allow_clients` | `true` | Add the hotspot network to `access.allowed_clients`, so phones may open the pages (only matters when that list is not empty). |
 | `hotspot.relay_udp` | `true` | Send copies of the NAV (0x04) and status (0x05) packets to the devices on the hotspot. The switch on Maintenance → Network overrides this (kept in `state/hotspot_relay.json`). |
 | `hotspot.relay_port` | `9000` | The UDP port on each device. |
+| `hotspot.service` | `auto` | `auto`: use the system hotspot service when it is installed (below). `true` / `false` force it. |
+
+**Hotspot next to the Wi-Fi (system service).** On the RTL8852BE the Wi-Fi can join a network and
+be a hotspot at once, but not through NetworkManager. `aio_install` has a module for it
+(`sudo bash install.sh <model> hotspot`): `aio-hotspot.service` runs hostapd on a second interface
+(`ap0`) and decides when the Wi-Fi joins a saved network. Where it is installed, the pages use it
+instead of the NetworkManager hotspot above, and `hotspot.enabled`, `address` and `band` are not
+used (the service has its own: `/etc/aio-hotspot/config.env`, default address `192.168.77.1/24`).
+
+- One radio, one channel: with no Wi-Fi the hotspot is on 2.4 GHz; when the Wi-Fi joins or leaves a
+  network the hotspot stops, and starts again on the Wi-Fi's channel (phones are off it for about
+  15 s). While the Wi-Fi is on a radar (DFS) channel there is no hotspot: the Wi-Fi is kept.
+- **Maintenance → Network** shows its state (on with channel and devices, paused with the reason,
+  or off), the name, the password (signed in only) and what phones may reach: everything on a
+  development machine (`deploy/install.sh --dev`), the user pages only otherwise. **Turn off** also
+  holds after a restart; **Save** changes the name or password (the hotspot restarts).
+- Joining a network from a page makes the hotspot step aside first and brings it back afterwards;
+  **Disconnect** also tells the service not to join saved networks again until one is chosen.
+- The dashboard changes it through `sudo -n aio-hotspot …`; the module's installer allows exactly
+  those commands for the dashboard's user. The password travels on standard input, not on a
+  command line.
 
 - The hotspot name is typed on the page (default `AIO-NAV`), and so is the password (8–63
   characters) at each start. The password is kept only in the NetworkManager profile: never in the
@@ -487,7 +514,7 @@ watched through ROS. With a LiDAR, add its topics in group `lidar` (section 5).
 |-----|---------|---------|
 | `enabled` | `true` | `false` turns ROS 2 monitoring off. Topic lamps then show Unknown. |
 | `mode` | `live` (built-in: `null`) | The mode used at power-on. With the replay module (4.12), another mode can be picked on **Maintenance > Replay** (stored in `state/ros_mode.json`). A choice other than `mode` lasts only until the next power-on, so a device left in Bag replay starts in `mode` again. Without the replay module there is no mode switch and this setting is always used, so a product machine stays on `live`. `null` keeps the environment of the service. |
-| `modes` | `live`: `aio_nav.yaml`; `bag`: `aio_nav_bag.yaml` | Each mode names an aio-nav-ros config file (in the folder of the normal `aio_nav.yaml`). AIO NAV and DSO are started with that file as their argument, and its `ros_domain_id` / `ros_localhost_only` become the dashboard's own ROS environment, so all three always agree. The file also decides `use_sim_time`. A mode may add `domain_id` / `localhost_only` to override the file. A mode whose file is missing cannot be selected. Switching stops AIO NAV and DSO and restarts the dashboard (a few seconds); start AIO NAV again afterwards. The camera and IMU drivers are not touched. |
+| `modes` | `live`: `aio_nav.yaml`; `bag`: `aio_nav_bag.yaml` | Each mode names an AIO NAV config file (in the folder of the normal `aio_nav.yaml`). AIO NAV and DSO are started with that file as their argument, and its `ros_domain_id` / `ros_localhost_only` become the dashboard's own ROS environment, so all three always agree. The file also decides `use_sim_time`. A mode may add `domain_id` / `localhost_only` to override the file. A mode whose file is missing cannot be selected. Switching stops AIO NAV and DSO and restarts the dashboard (a few seconds); start AIO NAV again afterwards. The camera and IMU drivers are not touched. |
 | `isolation_restart` | `true` (built-in: `false`) | Restart the dashboard when its own ROS connection is stuck. This happened once after a boot: the dashboard started before the sensor drivers and never discovered them, so the IMU, camera and GNSS looked missing. It acts only when the sensor driver process is running **in the same ROS domain and localhost setting** as the dashboard, yet no other node is visible for `isolation_grace_s` (30 s). It never acts while the drivers are stopped or in another domain, and at most once per `isolation_cooldown_s` (600 s), so it cannot loop. The restart is recorded in the event log. |
 | `sampling` | `enabled: true` (built-in: `false`), `period_s: 5`, `window_s: 1.5`, `above_hz: 30` | Saves CPU on high-rate topics. A watched topic whose `expected_hz` is at least `above_hz` (the 100 Hz IMU) is listened to only `window_s` out of every `period_s`; the rate and freshness on the ROS 2 page are those of the last window and are marked *sampled*. Without it, a 100 Hz topic costs a Python callback per message (about 12% of one core). **Trade-off:** a topic that keeps its publisher but goes silent shows *Stale* up to `period_s` later (about 1 s without sampling), and a drop shorter than `period_s` can be missed. A topic that disappears is still *Missing* at once. It only changes this dashboard's own subscriptions: GNSS, the visual-odometry watch, the camera/LiDAR previews, the drivers and ROS itself are not affected. |
 | `graph_interval_s` | `2` | How often the list of nodes and topics is refreshed. |
@@ -612,13 +639,13 @@ data:
 ```
 
 `auto` offers AIO NAV's log folder. That is the folder of `fusion_txt_path` in
-`aio_nav.yaml` if it is an absolute path, otherwise `output/` next to aio-nav-ros's
+`aio_nav.yaml` if it is an absolute path, otherwise `output/` next to the navigation package's
 `install/` folder. To list folders yourself:
 
 ```yaml
 data:
   roots:
-    - { id: logs,  name: AIO NAV logs, path: /home/jetson/aio-nav-ros/output }
+    - { id: logs,  name: AIO NAV logs, path: /home/jetson/aio_core_nav/output }
     - { id: bags,  name: ROS bags,     path: /home/jetson/bags }
 ```
 
@@ -675,7 +702,7 @@ the machine always runs Live.
 | `enabled` | `true` | `false` hides the module although it is installed (the machine then runs Live). |
 | `bag_roots` | `["~"]` | Folders searched for bags. A folder holding a `metadata.yaml` is a bag. `~` is the service user's home folder. Only bags found here can be played. |
 | `scan_depth` | `2` | How many folder levels below each root are searched. The search does not go into a bag or into hidden folders. |
-| `ros_setup` | `auto` | The `setup.bash` sourced before `ros2 bag play`. `auto`: the aio-nav-ros `install/setup.bash` (it also knows AIO NAV's own message types), else `/opt/ros/<distro>/setup.bash`. |
+| `ros_setup` | `auto` | The `setup.bash` sourced before `ros2 bag play`. `auto`: the navigation package's `install/setup.bash` (it also knows AIO NAV's own message types), else `/opt/ros/<distro>/setup.bash`. |
 | `log_file` | `logs/bag_play.log` | Output of the player (shown under *Player output*). |
 | `stop_grace_s` | `5` | Stop sends SIGINT, then SIGTERM, then SIGKILL; this is the wait after SIGINT. |
 
@@ -734,10 +761,10 @@ nav:
   ready_requires: [alignment, heading_valid, fine_alignment]
 ```
 
-**aio-nav-ros is installed somewhere unusual.** Change the `aio_nav_config` line in `nav`:
+**The navigation package (aio_nav_ros / aio_core_nav) is installed somewhere unusual.** Change the `aio_nav_config` line in `nav`:
 ```yaml
 nav:
-  aio_nav_config: /data/aio-nav-ros/install/aio_nav_ros/share/aio_nav_ros/config/aio_nav.yaml
+  aio_nav_config: /data/aio_core_nav/install/aio_core_nav/share/aio_core_nav/config/aio_nav.yaml
 ```
 
 After any change: `sudo systemctl restart aio-dashboard`.

@@ -341,7 +341,7 @@ ROS_DOMAIN_ID=13 ROS_LOCALHOST_ONLY=0 ros2 bag play <bag 資料夾> --clock 100
 
 1. 在維護頁面 → **AIO NAV config**（第 8 節）把 **UDP destination** 設成您電腦的 IP 與連接埠（例如 `192.0.2.50:9000`）。請改您使用的模式對應的檔案：`aio_nav.yaml`（Live）與 `aio_nav_bag.yaml`（Bag replay）；兩種都用的話，兩個檔案都要改。也可以直接在裝置上編輯檔案：
    ```bash
-   nano ~/aio-nav-ros/install/aio_nav_ros/share/aio_nav_ros/config/aio_nav.yaml
+   nano ~/aio_core_nav/install/aio_core_nav/share/aio_core_nav/config/aio_nav.yaml
    ```
    ```yaml
    output_udp: "192.0.2.50:9000"     # 您電腦的 IP 與連接埠
@@ -553,7 +553,7 @@ ROS domain 與網路設定必須和 AIO NAV 相同：**Live** 使用 domain 10�
 
 ### 7.2 紀錄檔（資料頁面）
 
-在 `aio_nav.yaml` 啟用（`save_fusion_txt`、`save_parsed_txt`）後，AIO NAV 會在對準完成後，把以 Tab 分隔的文字紀錄寫到 aio-nav-ros 的 `output/` 資料夾（在 `install/` 旁邊；兩個設定檔都指向這裡）：
+在 `aio_nav.yaml` 啟用（`save_fusion_txt`、`save_parsed_txt`）後，AIO NAV 會在對準完成後，把以 Tab 分隔的文字紀錄寫到導航套件的 `output/` 資料夾（在 `install/` 旁邊；兩個設定檔都指向這裡）：
 
 | 檔案 | 內容 |
 |------|------|
@@ -684,7 +684,7 @@ aio-dashboard password   # 設定維護頁面的密碼
 | **故障**：「aio-nav.service 也會在開機時啟動 AIO NAV；請停用它（…）」 | AIO NAV 有兩個管理者：自動啟動與 `aio-nav.service` | 在裝置上執行訊息中的指令（`sudo systemctl disable aio-nav.service`）。 |
 | **故障**：自動啟動已放棄。請按「啟動」再試一次。 | 設定了啟動次數上限（`autostart.max_attempts`；預設永不放棄），且每次都失敗 | 按**啟動**；查看顯示的原因與維護頁面。 |
 | 按鈕下方訊息「AIO NAV did not start: …」或「AIO NAV exited right after starting: …」（只有按鈕下方的這則訊息保持英文，因為含程式的錯誤內容；狀態區單獨出現的 AIO NAV did not start 會顯示為「AIO NAV 沒有啟動」） | AIO NAV 無法啟動，或一啟動就結束，訊息會說明原因 | 再按一次**啟動**。若重複發生，請收集 `/opt/aio-dashboard/logs/aio_nav.log` 交給導航團隊。 |
-| **故障**：「此裝置沒有安裝 AIO NAV」 | 此裝置上 aio-nav-ros 的 `install/` 資料夾不見或不完整 | 請管理員確認 aio-nav-ros 已安裝。 |
+| **故障**：「此裝置沒有安裝 AIO NAV」 | 此裝置上導航套件（`aio_core_nav` 或 `aio-nav-ros`）的 `install/` 資料夾不見或不完整 | 請管理員確認導航套件已安裝。 |
 | 即時作業：沒有相機或 IMU 資料 | 感測器驅動已停止（操作人員的停止會被保留：自動啟動與 watchdog 都不會再啟動它） | 維護頁面 → ROS 2 → Sensor drivers → **Start**，等約 15 秒。 |
 | Bag 重播：AIO NAV 收不到資料 | Bag 在別的 ROS domain 播放，或沒有啟動 AIO NAV | 見 4.6 節：從維護頁面 → Replay 播放（會使用正確的 domain）；自動啟動關閉或已暫停時，在總覽頁面按**啟動**。用終端機時：`ROS_DOMAIN_ID=13 ROS_LOCALHOST_ONLY=0 ros2 bag play … --clock 100`。 |
 | 一直停在**初始化中** | 對準尚未完成 | 依照[對準 SOP](#sec5) 與 5.3 處理。 |

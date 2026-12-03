@@ -3,15 +3,33 @@
 # Works from a source checkout (deploy/install.sh) or from a compiled release package
 # made by tools/build_release.sh (./install.sh), which contains no Python source.
 #
-#   sudo deploy/install.sh              install or update, with the optional parts chosen last time
+#   sudo deploy/install.sh              install or update with EVERY optional part, except the ones
+#                                       you switched off before (no flags to remember)
+#   sudo deploy/install.sh --all        every optional part, also the ones switched off before
 #   sudo deploy/install.sh --choose     pick the optional parts from a menu (also the first time)
 #   deploy/install.sh --list            what is installed and chosen (no sudo needed)
 #   deploy/install.sh --dry-run         what an install would add or remove, then stop (no sudo)
 #
 # Optional parts: sysmon (black-box recorder), replay (Live / Bag switch), wifi (Wi-Fi from the
-# pages), hotspot (Wi-Fi hotspot on Maintenance > Network; needs wifi). For scripts, instead of the
-# menu: --with-<part> / --without-<part>, and --yes (never ask). The choice is kept in
-# PREFIX/config/installed-options; a part switched off is removed.
+# pages), hotspot (Wi-Fi hotspot on Maintenance > Network; needs wifi). A part this system cannot
+# run (no nmcli, no dnsmasq, ...) is left out with a note. To switch one off: --without-<part>
+# or the --choose menu; it is remembered as "no-<part>" in PREFIX/config/installed-options and
+# removed, and later plain runs leave it out until --with-<part>, --all or the menu turns it on.
+# --yes never asks (for scripts).
+#
+# Switches (how this machine runs; chosen and remembered like the parts, both on unless switched
+# off). The dashboard itself always starts at power-on: the pages are how the machine is operated.
+#   autostart AIO NAV (and DSO) start by themselves at power-on and restart after a failure. Off
+#             (--without-autostart): the navigation runs only when it is started on the Overview
+#             page. (autostart.enabled in the config, when it is true or false, decides instead.)
+#   security  the maintenance password and the client list (access.allowed_clients). Off
+#             (--without-security): no password is asked, any client may open the pages, and the
+#             service user may start / stop the dashboard without the sudo password. The password
+#             file and the list are kept and apply again after --with-security.
+#   --dev     a development machine: both off (same as --without-autostart --without-security).
+#             Back to a device for the field: --with-autostart --with-security (or --all).
+#   (--with-boot / --without-boot of an earlier installer are accepted and do nothing; a saved
+#   "no-boot" is read as no-autostart, which is what it was meant to say.)
 # Other options: [--user nvidia] [--prefix /opt/aio-dashboard] [--with-aio-nav PATH_TO_aio-nav]
 #                [--reset-config]
 #
@@ -43,15 +61,20 @@ AIO_NAV_BIN=""
 RESET_CONFIG=0
 MODE=install                                     # install | list | dry-run
 CHOOSE=0
+ALL=0
 ASSUME_YES=0
 declare -A ASKED=()                              # part -> 1 / 0 from --with-<part> / --without-<part>
 
 PARTS=(sysmon replay wifi hotspot)
+SWITCHES=(autostart security)                    # not parts of the program: how this machine runs
+ITEMS=("${PARTS[@]}" "${SWITCHES[@]}")
 declare -A TITLE=(
   [sysmon]="Black-box recorder (aio-sysmon)"
   [replay]="Replay: Live / Bag switch and bag player"
   [wifi]="Wi-Fi from the pages"
   [hotspot]="Wi-Fi hotspot (Maintenance > Network)"
+  [autostart]="AIO NAV starts by itself (off: Overview page)"
+  [security]="Maintenance password and client list"
 )
 PKLA=/etc/polkit-1/localauthority/50-local.d/50-aio-dashboard-wifi.pkla
 RULES=/etc/polkit-1/rules.d/50-aio-dashboard-wifi.rules
@@ -63,10 +86,15 @@ while [[ $# -gt 0 ]]; do
     --prefix) PREFIX="$2"; shift 2 ;;
     --with-aio-nav) AIO_NAV_BIN="$2"; shift 2 ;;
     --reset-config) RESET_CONFIG=1; shift ;;
-    --with-sysmon|--with-replay|--with-wifi|--with-hotspot) ASKED[${1#--with-}]=1; shift ;;
-    --without-sysmon|--without-replay|--without-wifi|--without-hotspot) ASKED[${1#--without-}]=0; shift ;;
+    --with-sysmon|--with-replay|--with-wifi|--with-hotspot|--with-autostart|--with-security) ASKED[${1#--with-}]=1; shift ;;
+    --without-sysmon|--without-replay|--without-wifi|--without-hotspot|--without-autostart|--without-security) ASKED[${1#--without-}]=0; shift ;;
+    --dev) ASKED[autostart]=0; ASKED[security]=0; shift ;;   # development machine: AIO NAV by hand, no password / client list
+    --with-boot|--without-boot)                      # an earlier installer's switch
+      echo "note: $1 does nothing now: the dashboard always starts at power-on. For AIO NAV: --with-autostart / --without-autostart" >&2
+      shift ;;
     --no-sysmon) shift ;;                        # old flag: the recorder is off unless chosen
     --choose) CHOOSE=1; shift ;;
+    --all) ALL=1; shift ;;
     --yes|-y) ASSUME_YES=1; shift ;;
     --list) MODE=list; shift ;;
     --dry-run) MODE=dry-run; shift ;;
@@ -91,6 +119,8 @@ installed_now() {                                # is the part on this machine n
     replay) [[ -d "$PREFIX/aio_dashboard_replay" ]] || compgen -G "$PREFIX/aio_dashboard_replay*.so" >/dev/null ;;
     wifi) [[ -f "$PKLA" ]] ;;
     hotspot) [[ "$(chosen_words)" == *" hotspot "* ]] ;;
+    autostart) [[ -f "$OPTIONS_FILE" && "$(chosen_words)" != *" no-autostart "* && "$(chosen_words)" != *" no-boot "* ]] ;;
+    security) [[ -f "$OPTIONS_FILE" && "$(chosen_words)" != *" no-security "* ]] ;;
   esac
 }
 needs() {                                        # what this system lacks for the part ("" = nothing)
@@ -108,22 +138,26 @@ available() {                                    # can this package install the 
     sysmon) [[ -d "$SRC/aio_sysmon" ]] ;;
     replay) [[ -d "$SRC/aio_dashboard_replay" ]] || compgen -G "$SRC/aio_dashboard_replay*.so" >/dev/null ;;
     wifi|hotspot) [[ -z "$(needs "$1")" ]] ;;
+    autostart|security) true ;;
   esac
 }
-declare -A WANT=()
-if [[ -f "$OPTIONS_FILE" ]]; then                # the choice made last time
-  CHOSEN_BEFORE=1
-  BEFORE="$(chosen_words)"
-  for p in "${PARTS[@]}"; do WANT[$p]=0; [[ "$BEFORE" == *" $p "* ]] && WANT[$p]=1; done
-else                                             # first time with this installer: what is there
-  CHOSEN_BEFORE=0
-  for p in "${PARTS[@]}"; do WANT[$p]=0; installed_now "$p" && WANT[$p]=1; done
-fi
-for p in "${!ASKED[@]}"; do WANT[$p]=${ASKED[$p]}; done
+declare -A WANT=() OFF=()                       # OFF: switched off on purpose (remembered as no-<part>)
+CHOSEN_BEFORE=0; [[ -f "$OPTIONS_FILE" ]] && CHOSEN_BEFORE=1
+BEFORE="$(chosen_words)"
+for p in "${ITEMS[@]}"; do                       # every part, unless switched off on an earlier run
+  OFF[$p]=0
+  [[ $ALL -eq 0 && "$BEFORE" == *" no-$p "* ]] && OFF[$p]=1
+done
+# An earlier installer saved "no-boot" (the dashboard not started at power-on) for a development
+# machine. What was wanted there is AIO NAV not starting by itself: read it as that.
+[[ $ALL -eq 0 && "$BEFORE" == *" no-boot "* ]] && OFF[autostart]=1
+for p in "${!ASKED[@]}"; do OFF[$p]=$((1 - ASKED[$p])); done
+for p in "${ITEMS[@]}"; do WANT[$p]=$((1 - OFF[$p])); done
 settle() {                                       # the hotspot needs the Wi-Fi permission
   local why
   if [[ ${WANT[hotspot]} -eq 1 && ${WANT[wifi]} -eq 0 ]]; then
-    if [[ ${ASKED[wifi]:-} == 0 ]]; then WANT[hotspot]=0; else WANT[wifi]=1; fi
+    # --with-hotspot brings Wi-Fi along, unless Wi-Fi was switched off in the same run
+    if [[ ${ASKED[hotspot]:-} == 1 && ${ASKED[wifi]:-} != 0 ]]; then WANT[wifi]=1; OFF[wifi]=0; else WANT[hotspot]=0; fi
   fi
   for p in "${PARTS[@]}"; do
     if [[ ${WANT[$p]} -eq 1 ]] && ! available "$p"; then
@@ -137,9 +171,10 @@ settle
 
 show_parts() {
   local i=1 p mark now
-  for p in "${PARTS[@]}"; do
+  for p in "${ITEMS[@]}"; do
+    [[ $p == "${SWITCHES[0]}" ]] && echo "  -- how this machine runs it (both off = development machine) --"
     mark=" "; [[ ${WANT[$p]} -eq 1 ]] && mark="x"
-    now=""; installed_now "$p" && now="  * installed now"
+    now=""; installed_now "$p" && now="  * $([[ " ${SWITCHES[*]} " == *" $p "* ]] && echo "on now" || echo "installed now")"
     checkable "$p" || { now="  ? (run with sudo to check)"; [[ $MODE == list && $CHOSEN_BEFORE -eq 0 ]] && mark="?"; }
     printf '  %d [%s] %-42s%s\n' "$i" "$mark" "${TITLE[$p]}" "$now"
     i=$((i + 1))
@@ -158,11 +193,11 @@ menu() {
       q|Q) echo "nothing changed"; exit 0 ;;
     esac
     for n in $line; do
-      if [[ "$n" =~ ^[0-9]+$ && $n -ge 1 && $n -le ${#PARTS[@]} ]]; then
-        p=${PARTS[$((n - 1))]}
-        WANT[$p]=$((1 - WANT[$p]))
-        [[ $p == hotspot && ${WANT[hotspot]} -eq 1 ]] && WANT[wifi]=1     # needs the Wi-Fi permission
-        [[ $p == wifi && ${WANT[wifi]} -eq 0 ]] && WANT[hotspot]=0
+      if [[ "$n" =~ ^[0-9]+$ && $n -ge 1 && $n -le ${#ITEMS[@]} ]]; then
+        p=${ITEMS[$((n - 1))]}
+        WANT[$p]=$((1 - WANT[$p])); OFF[$p]=$((1 - WANT[$p]))
+        [[ $p == hotspot && ${WANT[hotspot]} -eq 1 ]] && { WANT[wifi]=1; OFF[wifi]=0; }   # needs the Wi-Fi permission
+        [[ $p == wifi && ${WANT[wifi]} -eq 0 ]] && { WANT[hotspot]=0; OFF[hotspot]=1; }
       else
         echo "  (no part $n)"
       fi
@@ -175,9 +210,19 @@ chosen_text() {
   for p in "${PARTS[@]}"; do [[ ${WANT[$p]} -eq 1 ]] && out+=("$p"); done
   if (( ${#out[@]} )); then echo "${out[*]}"; else echo "none"; fi
 }
+saved_text() {                                   # chosen parts + no-<part> for the ones switched off
+  local p out=()                                 # (a part left out for a missing tool is neither:
+  for p in "${ITEMS[@]}"; do                     #  the next plain run adds it once the tool is there)
+    if [[ ${WANT[$p]} -eq 1 ]]; then out+=("$p"); elif [[ ${OFF[$p]} -eq 1 ]]; then out+=("no-$p"); fi
+  done
+  echo "${out[*]}"
+}
+switch_text() {
+  echo "AIO NAV at power-on: $([[ ${WANT[autostart]} -eq 1 ]] && echo "starts by itself" || echo "by hand (Overview page)"); password and client list: $([[ ${WANT[security]} -eq 1 ]] && echo on || echo "off (development machine)")"
+}
 
 if [[ $MODE == list ]]; then
-  echo "Optional parts in $PREFIX ($([[ $CHOSEN_BEFORE -eq 1 ]] && echo "chosen: $OPTIONS_FILE" || echo "not chosen yet: shown as found"))"
+  echo "Optional parts in $PREFIX ($([[ $CHOSEN_BEFORE -eq 1 ]] && echo "chosen: $OPTIONS_FILE" || echo "not chosen yet: a plain install adds every part"))"
   show_parts
   echo "Change them: sudo $0 --choose"
   exit 0
@@ -189,6 +234,8 @@ WITH_SYSMON=${WANT[sysmon]}
 WITH_REPLAY=${WANT[replay]}
 WITH_WIFI=${WANT[wifi]}
 WITH_HOTSPOT=${WANT[hotspot]}
+WITH_AUTOSTART=${WANT[autostart]}
+WITH_SECURITY=${WANT[security]}
 CHANGES=()
 for p in "${PARTS[@]}"; do
   if ! checkable "$p"; then CHANGES+=("$p: run with sudo to check"); continue; fi
@@ -196,6 +243,12 @@ for p in "${PARTS[@]}"; do
   if [[ ${WANT[$p]} -eq 0 ]] && installed_now "$p"; then CHANGES+=("remove $p"); fi
 done
 echo "==> optional parts: $(chosen_text)$( (( ${#CHANGES[@]} )) && printf ' (%s)' "$(IFS='|'; echo "${CHANGES[*]}" | sed 's/|/, /g')" )"
+SWITCHED=()
+for p in "${SWITCHES[@]}"; do
+  if [[ ${WANT[$p]} -eq 1 ]] && ! installed_now "$p"; then SWITCHED+=("$p switched on"); fi
+  if [[ ${WANT[$p]} -eq 0 ]] && installed_now "$p"; then SWITCHED+=("$p switched off"); fi
+done
+echo "==> $(switch_text)$( (( ${#SWITCHED[@]} )) && printf ' (%s)' "$(IFS='|'; echo "${SWITCHED[*]}" | sed 's/|/, /g')" )"
 if [[ $MODE == dry-run ]]; then
   echo "    dry run: nothing installed"
   exit 0
@@ -258,6 +311,8 @@ cp "$SRC"/docs/USER_GUIDE.md "$SRC"/docs/MAINTENANCE.md "$SRC"/docs/INSTALL.md "
 install -m 0755 "$SRC/deploy/aio-dashboard" "$PREFIX/bin/aio-dashboard"
 # The way out, also for a release package (whose folder is deleted after installing).
 [[ -f "$SRC/deploy/uninstall.sh" ]] && install -m 0755 "$SRC/deploy/uninstall.sh" "$PREFIX/uninstall.sh"
+# AIO NAV launcher (services.aio_nav.launch: aio-nav) for a package without one (aio_core_nav).
+[[ -f "$SRC/deploy/aio-nav" ]] && install -m 0755 "$SRC/deploy/aio-nav" "$PREFIX/bin/aio-nav"
 ln -sf "$PREFIX/bin/aio-dashboard" /usr/local/bin/aio-dashboard
 if [[ -f "$PREFIX/config/dashboard.yaml" && $RESET_CONFIG -eq 1 ]]; then
   cp "$PREFIX/config/dashboard.yaml" "$PREFIX/config/dashboard.yaml.bak"
@@ -330,14 +385,18 @@ for svc in (cfg.get("services") or {}).values():
 EOF
 )
 SUDOERS=/etc/sudoers.d/aio-dashboard
-if [[ -n "$UNITS" ]]; then
+if [[ -n "$UNITS" || $WITH_SECURITY -eq 0 ]]; then
   {
     echo "# Generated by aio-dashboard install.sh from $PREFIX/config/dashboard.yaml"
     for u in $UNITS; do echo "$RUN_USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart $u"; done
+    if [[ $WITH_SECURITY -eq 0 ]]; then
+      echo "# security switched off (development machine): aio-dashboard start / stop / restart without the sudo password"
+      for verb in start stop restart; do echo "$RUN_USER ALL=(root) NOPASSWD: /usr/bin/systemctl $verb aio-dashboard.service"; done
+    fi
   } > "$SUDOERS.tmp"
   visudo -cf "$SUDOERS.tmp" >/dev/null && install -m 0440 "$SUDOERS.tmp" "$SUDOERS"
   rm -f "$SUDOERS.tmp"
-  echo "    allowed: $(echo $UNITS)"
+  echo "    allowed: ${UNITS:+$(echo $UNITS)}$([[ $WITH_SECURITY -eq 0 ]] && echo "${UNITS:+, }start / stop / restart of aio-dashboard.service (security is off)")"
 else
   rm -f "$SUDOERS"
   echo "    no restartable units configured"
@@ -345,11 +404,12 @@ fi
 
 # Who starts AIO NAV at boot? "autostart": the dashboard does (then systemd must not); "control":
 # the Overview page can start/stop it, nothing automatic; "no": the dashboard only watches.
-NAV_OWNER=$(PYTHONPATH="$PREFIX/lib" python3 - "$PREFIX/config/dashboard.yaml" <<'EOF2'
+NAV_OWNER=$(PYTHONPATH="$PREFIX/lib" python3 - "$PREFIX/config/dashboard.yaml" "$WITH_AUTOSTART" <<'EOF2'
 import sys, yaml
 cfg = yaml.safe_load(open(sys.argv[1])) or {}
 control = bool((cfg.get("nav") or {}).get("allow_control"))
-auto = bool((cfg.get("autostart") or {}).get("enabled", True))   # on by default
+auto = (cfg.get("autostart") or {}).get("enabled", "auto")       # "auto": the installer's switch
+auto = sys.argv[2] == "1" if auto == "auto" else bool(auto)
 print("autostart" if control and auto else "control" if control else "no")
 EOF2
 )
@@ -483,8 +543,9 @@ elif installed_now sysmon; then
 fi
 
 systemctl daemon-reload
+# The dashboard always starts at power-on: the pages are how the machine is operated. (Whether
+# AIO NAV starts by itself is the "autostart" switch, read by the dashboard from installed-options.)
 systemctl enable aio-dashboard.service
-systemctl restart aio-dashboard.service
 if [[ $WITH_SYSMON -eq 1 && -d "$SRC/aio_sysmon" ]]; then
   systemctl enable aio-sysmon.service
   systemctl restart aio-sysmon.service
@@ -492,15 +553,22 @@ fi
 
 # The choice, for the next run (and the dashboard reads it: the hotspot is shown when installed).
 {
-  echo "# Optional parts chosen in deploy/install.sh; the next run installs the same ones."
-  echo "# Change them with: sudo deploy/install.sh --choose"
-  chosen_text | sed 's/^none$//'
+  echo "# Optional parts chosen in deploy/install.sh. A plain run installs every part except no-<part>."
+  echo "# Change them with: sudo deploy/install.sh --choose (or --all, --with-<part>, --without-<part>)"
+  saved_text
 } > "$OPTIONS_FILE"
 chmod 0644 "$OPTIONS_FILE"
 
+# restarted only now: it reads the switches from the file just written
+systemctl restart aio-dashboard.service
+
 echo
 echo "Done ($(cat "$PREFIX/VERSION")). Settings are detected automatically."
-echo "  optional parts: $(chosen_text)   (the next run installs the same; change: sudo $0 --choose)"
+echo "  optional parts: $(chosen_text)   (a plain run installs every part not switched off; change: sudo $0 --choose)"
+echo "  $(switch_text)"
+if [[ $WITH_AUTOSTART -eq 0 ]]; then
+  echo "  AIO NAV is started by hand on the Overview page (by itself again: sudo $0 --with-autostart)"
+fi
 echo "  aio-dashboard status    service state and web addresses"
 echo "  aio-dashboard config    edit settings ($PREFIX/config/dashboard.yaml) and restart"
 echo "  aio-dashboard logs      follow the log"
@@ -514,7 +582,10 @@ if [[ $WITH_HOTSPOT -eq 1 ]]; then
   echo "  Maintenance > Network   Wi-Fi hotspot for phones and tablets"
 fi
 "$PREFIX/bin/aio-dashboard" urls
-if [[ ! -s "$PREFIX/config/maint_password" ]]; then
+if [[ $WITH_SECURITY -eq 0 ]]; then
+  echo "Security is off: no maintenance password, any client may open the pages (the password file and"
+  echo "access.allowed_clients are kept). For a device in the field: sudo $0 --with-security"
+elif [[ ! -s "$PREFIX/config/maint_password" ]]; then
   echo "The maintenance view stays locked until a password is set:  aio-dashboard password"
 fi
 echo "Re-run install.sh after changing restartable units so the sudoers rule is regenerated."

@@ -76,7 +76,7 @@ mkdir -p "$STAGE/config" "$STAGE/deploy" "$STAGE/docs"
 cp config/dashboard.yaml "$STAGE/config/"
 cp -r wheels "$STAGE/"
 cp deploy/aio-dashboard deploy/aio-dashboard.service deploy/aio-nav.service deploy/aio-hotspot-dispatcher \
-   deploy/uninstall.sh "$STAGE/deploy/"
+   deploy/uninstall.sh deploy/aio-nav "$STAGE/deploy/"
 cp deploy/install.sh "$STAGE/install.sh"
 cp docs/USER_GUIDE.md docs/MAINTENANCE.md docs/INSTALL.md docs/INTEGRATION.md \
    docs/CONFIG.md docs/CONFIG.zh-TW.md docs/OPERATION.zh-TW.md "$STAGE/docs/"

@@ -143,6 +143,8 @@ access:
 |-----|------|------|
 | `allowed_clients` | `[]` | 允許開啟 Product / Maintenance 頁面的電腦 IP 或 CIDR（例如 `192.0.2.0/24`）。其他來源會得到 `403 Forbidden`。本機 `127.0.0.1` 一律允許。留空代表不限制。 |
 
+| `security` | `auto` | 維護頁面密碼與 `allowed_clients` 的總開關。`auto`：開啟，除非安裝程式已關閉（`deploy/install.sh --dev` 或 `--without-security`，會在 `config/installed-options` 記為 `no-security`）。填 `true` / `false` 則以這裡為準。關閉只用於開發測試機：不詢問密碼，任何電腦都能開啟頁面；密碼檔與 `allowed_clients` 都會保留，重新開啟後照原設定生效。 |
+
 請在這裡填入感測器網段上的外部電腦。連上 Wi-Fi 熱點的手機會自動加入（`wifi.hotspot.allow_clients`，第 4.5a 節）。這只是來源 IP 過濾，不是身分驗證，無法防止同一網段內有人偽造該 IP。
 
 ### 4.2 `nav`：AIO NAV 資料與 Stopped／Starting／Initializing／Ready／Fault 狀態
@@ -150,9 +152,10 @@ access:
 | 項目 | 預設值 | 說明 |
 |------|--------|------|
 | `udp_bind` | `127.0.0.1:9000` | 儀表板接收 AIO NAV 封包的位址。`aio_nav_node` 一律送往 `127.0.0.1:9000`，請勿修改。只有儀表板在監聽：AIO Nav 桌面程式（`aio-nav-ui`）綁定同一個連接埠，所以不要與儀表板同時使用。 |
-| `aio_nav_config` | `auto` | AIO NAV 的 `aio_nav.yaml` 路徑。儀表板從中讀取 UDP 目的地（`output_udp`）與輸出頻率（`output_rate`）來顯示。`auto` 會搜尋 `/home/*/aio-nav-ros/install/...` 與 `~/.local/opt/aio-nav-ros/...`，並使用最新的檔案；也可以用環境變數 `AIO_NAV_CONFIG` 指定。修改檔案後約 2 秒內就會生效，而且 **Start**／**Restart** 一定會先重新讀取，讓 AIO NAV 以磁碟上最新的設定啟動。如果修改了目前模式的 ROS domain 或 localhost 設定，儀表板會在啟動後自己重新啟動（幾秒鐘；AIO NAV 不受影響），讓它自己的 ROS 連線跟上。 |
+| `aio_nav_config` | `auto` | AIO NAV 的 `aio_nav.yaml` 路徑。儀表板從中讀取 UDP 目的地（`output_udp`）與輸出頻率（`output_rate`）來顯示。`auto` 會對兩種導航套件（`aio_nav_ros`、`aio_core_nav`）搜尋 `/home/*/<clone>/install/<pkg>/...` 與 `~/.local/opt/<name>/<pkg>/...`，並使用最新的檔案；也可以用環境變數 `AIO_NAV_CONFIG` 指定。修改檔案後約 2 秒內就會生效，而且 **Start**／**Restart** 一定會先重新讀取，讓 AIO NAV 以磁碟上最新的設定啟動。如果修改了目前模式的 ROS domain 或 localhost 設定，儀表板會在啟動後自己重新啟動（幾秒鐘；AIO NAV 不受影響），讓它自己的 ROS 連線跟上。 |
 | `expected_rate_hz` | `null` | 預期的封包頻率。`null` = 使用 `aio_nav.yaml` 中的 `output_rate`。 |
 | `service` | `aio_nav` | `services` 中哪一個項目代表 AIO NAV。 |
+| `package` | `auto` | AIO NAV 是哪個導航套件：`auto` = 找到安裝的那一個（從設定檔路徑的 `share/<pkg>/` 判斷）；兩者都裝時可指定 `aio_nav_ros` 或 `aio_core_nav`。其餘都跟著它決定：`lib/<pkg>/` 資料夾、啟動程式（`aio_nav_ros` 自帶 `aio-nav` / `aio-nav-dso`；`aio_core_nav` 則由儀表板自己的 `bin/aio-nav` 啟動 `aio_nav_node`）與 `output/` 資料夾。維護頁的 ROS 2 與 Network 會顯示偵測到的套件。 |
 | `allow_control` | `true`（內建：`false`） | `true` 時，首頁會顯示 AIO NAV 的 **Start / Restart / Stop**。**Start** 會先啟動濾波器再啟動 DSO，**Stop** 兩者一起停止，做法與 AIO Nav 桌面程式相同（程序已在執行就不會重複啟動，所以不會跟桌面程式啟動的那份重複）。啟動的是 aio-nav-ros `install/` 資料夾內的 `aio-nav` 與 `aio-nav-dso`，不需要原始碼。Stop 與 Restart 需要再按一次確認。只有 `access.allowed_clients` 內的電腦連得到頁面。 |
 | `control_group` | `[aio_nav, dso]` | Start/Stop 作用在 `services` 的哪些項目，依序啟動。每個項目都需要設定 `launch`。 |
 | `startup_grace_s` | `3.0` | 儀表板啟動後的這段時間內，還在確認 AIO NAV 是否執行時顯示「Unknown」。 |
@@ -222,7 +225,7 @@ AIO NAV 預設為全自動：開機後自動啟動、失敗後重新啟動，而
 
 | 項目 | 預設值 | 說明 |
 |------|--------|------|
-| `enabled` | `true` | 自動啟動 AIO NAV 與 DSO（`nav.control_group`）。需要 `nav.allow_control: true`：隨附設定有開啟，內建預設值沒有，所以少了那一行就不會自動啟動。`false` = 只能手動 Start／Stop。 |
+| `enabled` | `auto` | 自動啟動 AIO NAV 與 DSO（`nav.control_group`）。`auto`：自動啟動，除非安裝程式已關閉（`deploy/install.sh --dev` 或 `--without-autostart`，保存為 `no-autostart`）；`true`／`false` 則以這裡為準。需要 `nav.allow_control: true`：隨附設定有開啟，內建預設值沒有，所以少了那一行就不會自動啟動。關閉 = 只能在總覽頁手動啟動／停止。 |
 | `prerequisites` | `[imu]` | 啟動前必須成立的 readiness 條件（見 4.2a，例如 `imu`、`gnss`），避免在感測器尚未就緒時啟動 AIO NAV。 |
 | `prerequisite_stable_s` | `2.0` | 前置條件需要持續成立的時間。 |
 | `prerequisite_timeout_s` | `120` | 超過這個時間仍缺少前置條件即為 **Fault**（例如「IMU data not available after 120 s」）。它會繼續等待，條件一出現就啟動。等待車輛靜止或等待時鐘都不算故障。 |
@@ -283,7 +286,7 @@ Jetson 斷電後不會保留時間，野外也沒有 NTP。儀表板把 IMU 的 
 
 ```yaml
 services:
-  aio_nav:   { label: AIO NAV, unit: aio-nav.service, process_pattern: '^[^ ]*lib/aio_nav_ros/aio_nav_node', launch: aio-nav }
+  aio_nav:   { label: AIO NAV, unit: aio-nav.service, process_pattern: '^[^ ]*lib/(aio_nav_ros|aio_core_nav)/aio_nav_node', launch: aio-nav }
   dso:       { label: DSO, process_pattern: '^[^ ]*lib/dso_ros/dso_live', launch: aio-nav-dso, optional: true }
   drivers:   { label: Sensor drivers, user_unit: openrtk330-basler-drivers.service, process_pattern: '^[^ ]*aceinna_openrtk330_driver_node', optional: true }
   camera:    { label: Camera driver, process_pattern: '^[^ ]*pylon_ros2_camera_wrapper' }
@@ -299,7 +302,7 @@ services:
 | `unit` | systemd 服務名稱（`systemctl status <unit>`）。 |
 | `process_pattern` | 選填。若有程序的完整命令列符合這個正規表示式（`pgrep -f`），也視為正在執行。AIO NAV 使用這個設定，因此從 AIO Nav 桌面應用程式啟動也能偵測到。隨附的樣式以 `'^[^ ]*'` 開頭：程式路徑必須是命令列的第一個字，所以只是提到這個路徑的編輯器、`tail` 或 shell 不會被算進去。請保留引號。 |
 | `restartable` | `true` 會在相機或 LiDAR 頁面加上 **Restart driver** 按鈕（需要 `unit` 或 `user_unit`）。系統的 `unit` 修改後請重新執行安裝程式（見第 2 節）：重新啟動要經過 sudo。`user_unit` 以 `systemctl --user` 重新啟動，不需要重新執行。 |
-| `launch` | aio-nav-ros `install/aio_nav_ros/lib/aio_nav_ros/` 資料夾內的啟動程式名稱（`aio-nav`、`aio-nav-dso`），或絕對路徑。設定後儀表板可以啟動與停止這個程式，並用 `process_pattern` 找到它。程式以儀表板的使用者身分在獨立的 session 中執行，ROS 網域由 `aio_nav.yaml` 決定，不是儀表板的設定。輸出寫到 `logs/<name>.log`。儀表板服務使用 `KillMode=process`，所以重新啟動儀表板時 AIO NAV 不會被停掉。 |
+| `launch` | 導航套件 `install/<pkg>/lib/<pkg>/` 資料夾內的啟動程式名稱（`aio-nav`、`aio-nav-dso`；`aio_nav_ros` 有），否則用儀表板 `bin/` 內的（`aio_core_nav` 用 `aio-nav`），或絕對路徑。設定後儀表板可以啟動與停止這個程式，並用 `process_pattern` 找到它。程式以儀表板的使用者身分在獨立的 session 中執行，ROS 網域由 `aio_nav.yaml` 決定，不是儀表板的設定。輸出寫到 `logs/<name>.log`。儀表板服務使用 `KillMode=process`，所以重新啟動儀表板時 AIO NAV 不會被停掉。 |
 | `optional` | `true` 代表這個程式停止時不算警告（DSO 使用）。 |
 | `user_unit` | systemd **使用者**服務名稱（`systemctl --user`），例如 `openrtk330-basler-drivers.service`（相機與 IMU/GNSS 驅動）。設定後，維護頁面 **ROS 2** 會多一個 **Sensor drivers** 面板，可以 Start / Stop / Restart，方便播 bag 前先停掉即時驅動（否則即時與錄製的資料會混在一起）。以儀表板的使用者身分執行，不需要 sudo。Stop 與 Restart 需要確認；驅動服務啟動後約 15 秒才會開始發布資料。 |
 
@@ -374,6 +377,7 @@ ros2 param get /ouster/os_driver sensor_hostname   # Ouster IP（節點名稱可
 - **使用中會先詢問**：導航為 Ready／Degraded 時，或車端輸出、網際網路路由（RTK 修正資料）經由 Wi-Fi 時，會先要求確認。
 - 產品頁面的設定頁不需要密碼（由上面的有線連線規則保護）；維護頁面需要維護密碼。每次變更都會記錄在事件紀錄；Wi-Fi 密碼絕不會被記錄、顯示或回傳。
 - 若失敗時裝置從未離開目前的網路，就不會斷線：頁面顯示「仍連線在 …」。
+- **斷線**：連線中時兩個頁面都有「斷線」按鈕。已儲存的設定（含密碼）會保留，但 Wi-Fi 會維持未連線，直到再次選擇網路或裝置重新開機（`nmcli device disconnect`）。同樣適用有線連線規則與確認。
 
 **熱點**（`wifi.hotspot`，安裝程式的 `hotspot` 部分）：在**維護頁面 → Network** 可以讓 Wi-Fi 自己成為一個網路，給手機和平板連線，而不是加入別的網路（同一個無線電無法兩者同時進行）。它是名為 `aio-hotspot` 的 NetworkManager 設定：一般 WPA2（不使用 WPA3 過渡模式，有些 iPhone 會看不到），每次上電都會比已儲存的網路優先啟動，直到在該頁面停止為止。手機開啟 `http://10.42.0.1:8080`。
 
@@ -384,7 +388,15 @@ ros2 param get /ouster/os_driver sensor_hostname   # Ouster IP（節點名稱可
 | `hotspot.band` | `bg` | `bg` = 2.4 GHz（所有手機都能連）；`a` = 5 GHz。 |
 | `hotspot.allow_clients` | `true` | 把熱點網段加入 `access.allowed_clients`，讓手機能開啟頁面（只有該清單不是空的時候才有作用）。 |
 | `hotspot.relay_udp` | `true` | 把 NAV（0x04）與狀態（0x05）封包的副本送給熱點上的裝置。維護頁面 → Network 的開關會覆蓋此值（保存在 `state/hotspot_relay.json`）。 |
+| `hotspot.service` | `auto` | `auto`：有安裝系統熱點服務時就用它（見下）。`true`／`false` 強制指定。 |
 | `hotspot.relay_port` | `9000` | 每台裝置上的 UDP 連接埠。 |
+
+**與 Wi-Fi 並存的熱點（系統服務）。** RTL8852BE 可以同時連 Wi-Fi 又開熱點，但 NetworkManager 做不到。`aio_install` 有一個模組（`sudo bash install.sh <機型> hotspot`）：`aio-hotspot.service` 用 hostapd 在第二個介面（`ap0`）開熱點，並決定 Wi-Fi 何時連已儲存的網路。有安裝時，頁面改用它，不再使用上面的 NetworkManager 熱點；`hotspot.enabled`、`address`、`band` 不再使用（服務有自己的設定 `/etc/aio-hotspot/config.env`，預設位址 `192.168.77.1/24`）。
+
+- 一個無線電、一個頻道：沒有 Wi-Fi 時熱點在 2.4 GHz；Wi-Fi 連上或離開網路時，熱點會停止，再到 Wi-Fi 的頻道重開（手機約離線 15 秒）。Wi-Fi 在雷達（DFS）頻道時沒有熱點：保留 Wi-Fi。
+- **維護頁面 → Network** 顯示它的狀態（開啟時的頻道與裝置數、暫停的原因、或關閉）、名稱、密碼（登入後才顯示），以及手機能連到什麼：開發機（`deploy/install.sh --dev`）全權開放，其他只開使用者頁面。**Turn off** 重開機後仍維持關閉；**Save** 修改名稱或密碼（熱點會重新啟動）。
+- 從頁面連 Wi-Fi 時，熱點會先讓路，連完再回來；**Disconnect** 也會告訴服務不要自動連回已儲存的網路，直到選了網路為止。
+- 儀表板透過 `sudo -n aio-hotspot …` 控制它；模組的安裝程式只開放這幾個指令給儀表板的帳號。密碼走標準輸入，不出現在指令列。
 
 - 熱點名稱在頁面上輸入（預設 `AIO-NAV`），密碼（8–63 個字元）也在每次啟動時輸入。密碼只存在 NetworkManager 設定中，不會出現在儀表板的檔案、日誌或頁面。
 - **Start** 時若 Wi-Fi 正連在某個網路上會先詢問（會離開該網路）；熱點啟動失敗時會恢復原本的網路。**Stop** 時若有裝置連線會先詢問，之後 Wi-Fi 會自動加入範圍內已儲存的網路；停止後上電也不會再啟動。
@@ -422,7 +434,7 @@ AIO NAV 自己的資料經由 UDP 送到儀表板，所以 `/nav/odometry` 與 `
 |------|--------|------|
 | `enabled` | `true` | `false` 會關閉 ROS 2 監看，topic 指示燈會顯示 Unknown。 |
 | `mode` | `live`（內建：`null`） | 上電時使用的模式。安裝 replay 模組（4.12）時，可以在維護頁面 **Replay** 另外選擇（存在 `state/ros_mode.json`）。選擇了 `mode` 以外的模式只維持到下次上電，所以停在 Bag replay 的裝置下次上電會回到 `mode`。沒有 replay 模組時沒有模式切換，一律使用這個設定，所以產品機固定在 `live`。`null` 表示沿用服務的環境變數。 |
-| `modes` | `live`：`aio_nav.yaml`；`bag`：`aio_nav_bag.yaml` | 每個模式對應一份 aio-nav-ros 設定檔（與一般的 `aio_nav.yaml` 同一個資料夾）。啟動 AIO NAV 與 DSO 時會把該檔案當參數，檔案裡的 `ros_domain_id` / `ros_localhost_only` 也會成為儀表板自己的 ROS 環境，所以三者一定一致。`use_sim_time` 也由該檔案決定。模式可另加 `domain_id` / `localhost_only` 覆蓋檔案的值。找不到設定檔的模式無法選取。切換會停止 AIO NAV 與 DSO 並重新啟動儀表板（幾秒鐘），之後需要再次啟動 AIO NAV。相機與 IMU 驅動不受影響。 |
+| `modes` | `live`：`aio_nav.yaml`；`bag`：`aio_nav_bag.yaml` | 每個模式對應一份 AIO NAV 設定檔（與一般的 `aio_nav.yaml` 同一個資料夾）。啟動 AIO NAV 與 DSO 時會把該檔案當參數，檔案裡的 `ros_domain_id` / `ros_localhost_only` 也會成為儀表板自己的 ROS 環境，所以三者一定一致。`use_sim_time` 也由該檔案決定。模式可另加 `domain_id` / `localhost_only` 覆蓋檔案的值。找不到設定檔的模式無法選取。切換會停止 AIO NAV 與 DSO 並重新啟動儀表板（幾秒鐘），之後需要再次啟動 AIO NAV。相機與 IMU 驅動不受影響。 |
 | `isolation_restart` | `true`（內建：`false`） | 儀表板自己的 ROS 連線卡住時，自動重新啟動儀表板。曾經發生過：開機後儀表板比感測器驅動先啟動，之後一直沒有發現驅動，導致 IMU、相機與 GNSS 看起來都不見了。只有在感測器驅動程序**與儀表板在同一個 ROS domain 和 localhost 設定**下執行，但連續 `isolation_grace_s`（30 秒）都看不到任何其他節點時才會動作；驅動停止或在別的 domain 時不會動作；而且最多每 `isolation_cooldown_s`（600 秒）一次，所以不會形成重新啟動的迴圈。重新啟動會記錄在事件紀錄中。 |
 | `sampling` | `enabled: true`（內建：`false`）、`period_s: 5`、`window_s: 1.5`、`above_hz: 30` | 降低高頻 topic 的 CPU 使用。被監看的 topic 若 `expected_hz` 大於等於 `above_hz`（例如 100 Hz 的 IMU），每 `period_s` 秒只聽 `window_s` 秒；ROS 2 頁面顯示的頻率與即時性是上一個視窗的結果，並標示 *sampled*。不啟用時，100 Hz 的 topic 每筆訊息都要在 Python 裡處理一次，約佔單一核心的 12%。**代價：**發布者還在但資料凍結時，*Stale* 最多晚 `period_s` 秒才顯示（不取樣時約 1 秒）；短於 `period_s` 的中斷可能看不到。topic 整個消失仍會立刻顯示 *Missing*。這只改變儀表板自己的訂閱，不影響 GNSS、視覺里程計監控、相機／LiDAR 預覽、驅動程式與 ROS 本身。 |
 | `graph_interval_s` | `2` | 重新整理節點與 topic 清單的間隔。 |
@@ -521,12 +533,12 @@ data:
   roots: auto
 ```
 
-`auto` 會提供 AIO NAV 的紀錄資料夾：若 `aio_nav.yaml` 的 `fusion_txt_path` 是絕對路徑，就用它所在的資料夾；否則使用 aio-nav-ros 的 `install/` 旁邊的 `output/`。也可以自行列出資料夾：
+`auto` 會提供 AIO NAV 的紀錄資料夾：若 `aio_nav.yaml` 的 `fusion_txt_path` 是絕對路徑，就用它所在的資料夾；否則使用導航套件 `install/` 旁邊的 `output/`。也可以自行列出資料夾：
 
 ```yaml
 data:
   roots:
-    - { id: logs,  name: AIO NAV logs, path: /home/jetson/aio-nav-ros/output }
+    - { id: logs,  name: AIO NAV logs, path: /home/jetson/aio_core_nav/output }
     - { id: bags,  name: ROS bags,     path: /home/jetson/bags }
 ```
 
@@ -577,7 +589,7 @@ modules:
 | `enabled` | `true` | `false`：已安裝但隱藏這個模組（機器改為固定 Live）。 |
 | `bag_roots` | `["~"]` | 搜尋 bag 的資料夾。含有 `metadata.yaml` 的資料夾就是一個 bag。`~` 是服務使用者的家目錄。只有在這裡找到的 bag 才能播放。 |
 | `scan_depth` | `2` | 每個資料夾往下搜尋幾層。不會進入 bag 內部，也不會搜尋隱藏資料夾。 |
-| `ros_setup` | `auto` | 執行 `ros2 bag play` 前要 source 的 `setup.bash`。`auto`：aio-nav-ros 的 `install/setup.bash`（它也認得 AIO NAV 自己的訊息型別），找不到再用 `/opt/ros/<版本>/setup.bash`。 |
+| `ros_setup` | `auto` | 執行 `ros2 bag play` 前要 source 的 `setup.bash`。`auto`：導航套件的 `install/setup.bash`（它也認得 AIO NAV 自己的訊息型別），找不到再用 `/opt/ros/<版本>/setup.bash`。 |
 | `log_file` | `logs/bag_play.log` | 播放器的輸出（顯示在 *Player output*）。 |
 | `stop_grace_s` | `5` | Stop 依序送出 SIGINT、SIGTERM、SIGKILL；這是送出 SIGINT 後等待的秒數。 |
 
@@ -633,10 +645,10 @@ nav:
   ready_requires: [alignment, heading_valid, fine_alignment]
 ```
 
-**aio-nav-ros 安裝在非預設位置。** 修改 `nav` 中的 `aio_nav_config` 這一行：
+**導航套件（aio_nav_ros / aio_core_nav）安裝在非預設位置。** 修改 `nav` 中的 `aio_nav_config` 這一行：
 ```yaml
 nav:
-  aio_nav_config: /data/aio-nav-ros/install/aio_nav_ros/share/aio_nav_ros/config/aio_nav.yaml
+  aio_nav_config: /data/aio_core_nav/install/aio_core_nav/share/aio_core_nav/config/aio_nav.yaml
 ```
 
 任何修改之後：`sudo systemctl restart aio-dashboard`。
