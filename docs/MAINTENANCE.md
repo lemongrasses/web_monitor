@@ -418,7 +418,7 @@ Logs: the dashboard's in the system journal (`aio-dashboard logs`), AIO NAV's in
 
 ## 9. After a freeze or a power cut
 
-With the `sysmon` installer part, the **system recorder** keeps a power-loss-safe record of how the
+The **system recorder** (installed on every device) keeps a power-loss-safe record of how the
 machine was doing. After a freeze, a very slow period or a power cut:
 
 ```bash

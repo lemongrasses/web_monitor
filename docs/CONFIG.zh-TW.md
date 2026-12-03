@@ -66,6 +66,7 @@ cd ~/web_monitor && sudo deploy/install.sh --user jetson
 |------|------|------|
 | 以 GNSS 時間設定系統時鐘 | `/etc/chrony/conf.d/aio-gnss.conf`（`refclock SHM 2`；只在有安裝 chrony 時） | 裝置斷電後不保留時間，野外也沒有 NTP（第 4.2d 節）。 |
 | 核心 panic 後 10 秒重開機 | `/etc/sysctl.d/90-aio-unattended.conf`（`kernel.panic = 10`） | 不必等硬體 watchdog 的 2 分鐘。 |
+| 系統紀錄器，電腦的黑盒子（一定安裝） | `aio-sysmon.service`、`/var/log/aio-sysmon`；journal 保存在磁碟：`/etc/systemd/journald.conf.d/aio-persistent.conf`（300 MB） | 卡死、變慢或斷電之後，仍能追查原因（[SYSMON.zh-TW.md](SYSMON.zh-TW.md)）。 |
 | 儀表板的 systemd watchdog | `aio-dashboard.service`（`WatchdogSec=60`、`Restart=always`） | 儀表板 60 秒沒有回應就重新啟動；AIO NAV 繼續執行。 |
 | 記憶體不足時儀表板不受影響 | `aio-dashboard.service`（`OOMPolicy=continue`） | 核心終止 AIO NAV 或 DSO 時，由自動啟動與 DSO watchdog 把它們帶回來。 |
 | 服務使用者的 lingering | `loginctl enable-linger` | 感測器驅動（user unit）在沒有人登入時也能於上電時啟動（`autostart.start_services`）。 |
@@ -74,18 +75,19 @@ cd ~/web_monitor && sudo deploy/install.sh --user jetson
 | 封閉的熱點（`hotspot` 部分） | `/etc/NetworkManager/dispatcher.d/50-aio-hotspot` | 不轉送任何進出熱點的封包（第 4.5a 節）。 |
 | 系統 journal 保存在磁碟（`sysmon` 部分） | `/etc/systemd/journald.conf.d/aio-persistent.conf`（`Storage=persistent`，300 MB） | 核心訊息在卡死、重開機或斷電後仍然保留（[SYSMON.zh-TW.md](SYSMON.zh-TW.md)）。 |
 
-`sudo deploy/uninstall.sh` 會移除以上全部，lingering 與保存在磁碟的 journal 除外（核心 panic 的設定在下次開機時回到預設）。
+`sudo deploy/uninstall.sh` 會移除以上全部，但 lingering、紀錄器的紀錄與 journal 的設定除外（紀錄是過去卡死的證據；核心 panic 的設定在下次開機時回到預設）。
 
 ### 選配部分
 
-安裝程式有四個選配部分。在安裝程式的選單（第一次執行，或加上 `--choose` 時出現）中選擇，或使用 `--with-<部分>`／`--without-<部分>`。選擇會保存在 `config/installed-options`，之後再執行會安裝相同的部分。其中只有 `replay` 是模組（第 4.12 節）；另外三個是系統上的變更。
+安裝程式有三個選配部分。在安裝程式的選單（第一次執行，或加上 `--choose` 時出現）中選擇，或使用 `--with-<部分>`／`--without-<部分>`。選擇會保存在 `config/installed-options`，之後再執行會安裝相同的部分。其中只有 `replay` 是模組（第 4.12 節）；另外三個是系統上的變更。
 
 | 部分 | 安裝程式 | 安裝的內容 | 設定開關 | 發行包 |
 |------|----------|------------|----------|--------|
 | `replay` | `--with-replay`／`--without-replay` | `/opt/aio-dashboard` 中的 `aio_dashboard_replay/` 套件 | `modules.replay.enabled`（預設 `true`） | 只有以 `tools/build_release.sh --with-replay` 建置時才有 |
-| `sysmon` | `--with-sysmon`／`--without-sysmon` | `aio-sysmon.service`、`/var/log/aio-sysmon`、保存在磁碟的 journal（解除安裝時保留）、`aio-sysmon` 指令 | 無：它是獨立的服務（[SYSMON.zh-TW.md](SYSMON.zh-TW.md)） | 永遠沒有（要從原始碼目錄安裝） |
 | `wifi` | `--with-wifi`／`--without-wifi` | 只有 polkit 規則；Wi-Fi 的程式一律包含在儀表板中 | `wifi.enabled`（預設 `true`，與這個部分無關：沒有安裝這個部分時面板仍會顯示，但變更會被拒絕） | 程式一律包含 |
 | `hotspot` | `--with-hotspot`／`--without-hotspot`（會一併開啟 `wifi`；需要 `dnsmasq`，以及 `nft` 或 `iptables`） | 分享連線的 polkit 權限、NetworkManager dispatcher 腳本、`config/installed-options` 中的 `hotspot` 一詞 | `wifi.hotspot.enabled: auto`（= 已安裝） | 程式一律包含 |
+
+系統紀錄器（`sysmon`）不是選配部分：每台裝置都會安裝，發行包也包含（[SYSMON.zh-TW.md](SYSMON.zh-TW.md)）。
 
 ## 3. 需要注意的 YAML 規則
 

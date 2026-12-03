@@ -39,7 +39,7 @@ flowchart LR
     DSO["DSO<br/>visual odometry"]
     DASH["Dashboard<br/>aio-dashboard.service"]
     CHR["chrony<br/>system clock"]
-    REC["aio-sysmon<br/>(optional)"]
+    REC["aio-sysmon<br/>system recorder"]
   end
   DRV -- "ROS 2" --> NAV
   DRV -- "camera" --> DSO
@@ -334,8 +334,8 @@ sequenceDiagram
 
 - A module provides `NAME`, `TITLE`, `DEFAULTS` and `register(ctx, app)`, and is listed in
   `modules.py`. A module that fails to load is logged and skipped.
-- The installer's other optional parts (`sysmon`, `wifi`, `hotspot`) are system changes, not
-  modules.
+- The installer's other optional parts (`wifi`, `hotspot`) are system changes, not modules. The
+  system recorder (`aio_sysmon`) is not a part: it is always installed.
 
 **Details:** `aio_system_dashboard/modules.py`, [Installation Guide 3](../INSTALL.md#3-optional-parts).
 

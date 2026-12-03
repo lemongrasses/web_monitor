@@ -18,7 +18,7 @@ without an operator.
 | [Installation Guide](docs/INSTALL.md) | People who set up devices |
 | [Configuration Reference](docs/CONFIG.md) | Every setting |
 | [Integration Guide](docs/INTEGRATION.md) | Software that receives the navigation output, and vehicles |
-| [System Recorder](docs/SYSMON.md) | The optional black box for freezes and power cuts |
+| [System Recorder](docs/SYSMON.md) | The black box for freezes and power cuts, on every device |
 
 繁體中文: [操作手冊](docs/OPERATION.zh-TW.md) · [設定手冊](docs/CONFIG.zh-TW.md) ·
 [系統紀錄器](docs/SYSMON.zh-TW.md) (older editions, to be replaced by translations of the guides
@@ -56,7 +56,7 @@ Installing on a device: [Installation Guide](docs/INSTALL.md).
 ```
 aio_system_dashboard/   the dashboard (core, vehicle/ output layer)
 aio_dashboard_replay/   optional module: Live / Bag replay and bag player
-aio_sysmon/             optional system recorder
+aio_sysmon/             system recorder (always installed)
 config/                 shipped settings (dashboard.yaml, dev and demo variants, sysmon.yaml)
 deploy/                 installer, uninstaller, systemd units, the aio-dashboard command
 tools/                  development and test tools (fake sender, release build, vehicle gate)

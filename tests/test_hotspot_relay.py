@@ -285,32 +285,40 @@ class InstallerTest(unittest.TestCase):
     def test_plain_run_takes_every_part(self):
         rc, out = self.dry_run(self.ALL_TOOLS, args=())
         self.assertEqual(rc, 0, out)
-        self.assertIn("optional parts: sysmon replay wifi hotspot", out)
+        self.assertIn("optional parts: replay wifi hotspot", out)
 
     def test_plain_run_after_an_old_choice_adds_the_rest(self):
         # files written before no-<part> existed list only what was chosen: the rest is added now
         rc, out = self.dry_run(self.ALL_TOOLS, args=(), saved="# old\n\n")
-        self.assertIn("optional parts: sysmon replay wifi hotspot", out)
+        self.assertIn("optional parts: replay wifi hotspot", out)
 
     def test_switched_off_part_stays_off(self):
         rc, out = self.dry_run(self.ALL_TOOLS, args=(), saved="sysmon replay no-wifi\n")
         self.assertEqual(rc, 0, out)
-        self.assertIn("optional parts: sysmon replay (", out)    # no wifi, and no hotspot without it
+        self.assertIn("optional parts: replay (", out)    # no wifi, and no hotspot without it
 
     def test_all_overrides_switched_off(self):
         rc, out = self.dry_run(self.ALL_TOOLS, args=("--all",), saved="no-sysmon no-replay no-wifi no-hotspot\n")
-        self.assertIn("optional parts: sysmon replay wifi hotspot", out)
+        self.assertIn("optional parts: replay wifi hotspot", out)
+
+    def test_the_recorder_is_always_installed(self):
+        """aio-sysmon is not a part: an older no-sysmon, --without-sysmon or --dev never leave it out."""
+        for args, saved in (((), "no-sysmon replay\n"), (("--without-sysmon",), None), (("--dev",), None)):
+            rc, out = self.dry_run(self.ALL_TOOLS, args=args, saved=saved)
+            self.assertEqual(rc, 0, out)
+            self.assertIn("==> always installed: Black-box recorder (aio-sysmon)", out)
+            self.assertNotIn("sysmon replay", out)
 
     def test_with_hotspot_brings_wifi_back(self):
         rc, out = self.dry_run(self.ALL_TOOLS, args=("--with-hotspot",), saved="no-wifi no-hotspot\n")
-        self.assertIn("optional parts: sysmon replay wifi hotspot", out)
+        self.assertIn("optional parts: replay wifi hotspot", out)
 
     def test_plain_run_leaves_out_what_the_system_lacks(self):
         if Path("/usr/bin/dnsmasq").exists() or Path("/bin/dnsmasq").exists():
             self.skipTest("dnsmasq is in /usr/bin here")
         rc, out = self.dry_run(["nmcli", "nft"], args=())
         self.assertEqual(rc, 0, out)
-        self.assertIn("optional parts: sysmon replay wifi (", out)
+        self.assertIn("optional parts: replay wifi (", out)
         self.assertIn("hotspot (Wi-Fi hotspot (Maintenance > Network)) left out: this system has no dnsmasq", out)
 
     def test_hotspot_left_out_without_dnsmasq(self):
@@ -337,7 +345,7 @@ class InstallerTest(unittest.TestCase):
     def test_dev_switches_both_off(self):
         rc, out = self.dry_run(self.ALL_TOOLS, args=("--dev",))
         self.assertEqual(rc, 0, out)
-        self.assertIn("optional parts: sysmon replay wifi hotspot", out)      # the parts are not touched
+        self.assertIn("optional parts: replay wifi hotspot", out)      # the parts are not touched
         self.assertIn("AIO NAV at power-on: by hand (Overview page); password and client list: off", out)
 
     def test_switched_off_switch_stays_off_until_asked(self):

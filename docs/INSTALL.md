@@ -59,9 +59,8 @@ tools/build_release.sh                   # -> dist/aio-dashboard-<version>-aarch
 tools/build_release.sh --with-replay     # the same, with the replay part
 ```
 
-The program is compiled into one native module; the web page files stay readable, because browsers
-download them anyway. The system recorder (`sysmon`) is not in release packages: install it from a
-source checkout.
+The dashboard and the system recorder are compiled into native modules; the web page files stay
+readable, because browsers download them anyway.
 
 ### 2.2 From a source checkout
 
@@ -95,7 +94,7 @@ power-on. `aio-dashboard status` shows the two switches.
 | `--all` | Every optional part and both switches, also the ones switched off before |
 | `--dev` | A development machine: `--without-autostart --without-security` |
 | `--choose` | Show the menu again |
-| `--with-<part>` / `--without-<part>` | Switch a part (`sysmon`, `replay`, `wifi`, `hotspot`) or a switch (`autostart`, `security`) on or off without the menu |
+| `--with-<part>` / `--without-<part>` | Switch a part (`replay`, `wifi`, `hotspot`) or a switch (`autostart`, `security`) on or off without the menu. `--with-sysmon` / `--without-sysmon` from older scripts change nothing |
 | `--list` | What is installed and chosen (no `sudo` needed) |
 | `--dry-run` | What an install would add or remove, then stop (no `sudo` needed) |
 | `--yes`, `-y` | Never ask (for scripts) |
@@ -114,14 +113,17 @@ device should not have (`--without-<part>` or the menu). The dashboard works wit
 | Part | Adds | Switched off in the settings by | Release package |
 |------|------|---------------------------------|-----------------|
 | `replay` | Live / Bag replay switch and the bag player (Maintenance → Replay) | `modules.replay.enabled: false` | Only if built with `--with-replay` |
-| `sysmon` | The system recorder: a black box for freezes and power cuts ([SYSMON.md](SYSMON.md)) | — (it is its own service) | Never: install from source |
 | `wifi` | The right to change Wi-Fi from the pages (Settings, Maintenance → Network) | `wifi.enabled: false` hides the Wi-Fi panel | Always included |
 | `hotspot` | The device's Wi-Fi as a closed network for phones and tablets, with copies of the navigation packets. Needs `wifi`, `dnsmasq`, `nft` or `iptables` | `wifi.hotspot.enabled: false` | Always included |
 
 Without the `wifi` part the Wi-Fi panel is still shown, but changes are refused.
 
-A part switched off is removed (the recorder's records in `/var/log/aio-sysmon` are kept; switching
-off `hotspot` deletes the hotspot profile).
+A part switched off is removed (switching off `hotspot` deletes the hotspot profile).
+
+**Always installed: the system recorder** (`aio-sysmon`), the computer's black box for freezes,
+slowdowns and power cuts ([SYSMON.md](SYSMON.md)). It is not a part and cannot be switched off: a
+device in the field can freeze or lose power without warning, and without its records there is
+nothing to trace afterwards. Release packages carry it too.
 
 **Hotspot as a system service.** Where the `aio_install` hotspot module is installed
 (`aio-hotspot.service`, hostapd on a second interface), the Wi-Fi can join a network and be a
@@ -185,7 +187,8 @@ Besides `/opt/aio-dashboard` and its service, the installer makes the device run
 | Restart permission | `/etc/sudoers.d/aio-dashboard` | Only `systemctl restart` of the units marked `restartable` |
 | Wi-Fi / hotspot permission (`wifi`, `hotspot`) | polkit rule `50-aio-dashboard-wifi` | The service user may manage NetworkManager |
 | Closed hotspot (`hotspot`) | `/etc/NetworkManager/dispatcher.d/50-aio-hotspot` | Nothing is forwarded to or from the hotspot |
-| System journal kept on disk (`sysmon`) | `/etc/systemd/journald.conf.d/aio-persistent.conf` (300 MB) | Kernel messages survive a freeze or a power cut |
+| The system recorder | `aio-sysmon.service`, `/var/log/aio-sysmon`, the `aio-sysmon` command | The computer's black box ([SYSMON.md](SYSMON.md)) |
+| System journal kept on disk | `/etc/systemd/journald.conf.d/aio-persistent.conf` (300 MB) | Kernel messages survive a freeze or a power cut |
 | The `aio-dashboard` command | `/usr/local/bin/aio-dashboard` | Day-to-day control ([Maintenance Guide](MAINTENANCE.md#8-the-aio-dashboard-command)) |
 | AIO NAV launcher | `/opt/aio-dashboard/bin/aio-nav` | Starts AIO NAV of `aio_core_nav`, which has no launcher of its own |
 
