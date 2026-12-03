@@ -33,6 +33,8 @@ password.
 - **Signing out.** After 15 minutes without use (opening pages and pressing buttons count; the pages
   refreshing themselves do not), or with **Sign out** at the bottom of the sidebar.
 - **Who may connect.** Only the computers in `access.allowed_clients`; others get **403 Forbidden**.
+- **Development machines** (installed with `--dev`) have neither: no password, any computer. The
+  sidebar then says *No password (development machine)*.
 
 Sign-ins, failed attempts, saved settings, restarts and opened terminals are recorded in the event
 log (Diagnostics page, and `logs/events.jsonl`).
@@ -64,7 +66,9 @@ the user Settings page.
 ### 2.2 System
 
 CPU, GPU, memory, disks, temperatures, systemd services and network interfaces. Look here first
-when the device is slow, a disk is full, or a service does not run.
+when the device is slow, a disk is full, or a service does not run. A unit that systemd keeps
+restarting is shown as **failed**, with the last line its program logged (for example
+*/dev/ttyUSB0 not present*).
 
 ![System page](images/maintenance/system.png)
 
@@ -237,6 +241,8 @@ measured on one vehicle; measure yours:
 
 Maintenance → Network → **Wi-Fi** (also on the user Settings page): scan, choose a network, enter the
 password, **Connect**. If the new network fails, the previous one comes back within about a minute.
+**Disconnect** leaves the network but keeps its saved profile; the Wi-Fi then stays off until a
+network is chosen again or the device restarts.
 Changes are accepted only from a browser connected **by cable** (or on the device itself), so a
 change cannot cut off the page that made it. While navigation is in use, or when the vehicle or the
 Internet route goes over Wi-Fi, the page asks before changing anything. Wi-Fi needs the `wifi`
@@ -264,6 +270,18 @@ time.
 
 A device that gets its Internet over Wi-Fi loses it while the hotspot runs, and with it the RTK
 corrections.
+
+**Where the hotspot is a system service** (`aio-hotspot.service` from `aio_install`, on a second
+interface), the Wi-Fi can join a network and be a hotspot at once, and this panel works differently:
+
+- It shows the service's state (on, with its channel and devices; paused, with the reason; or off),
+  the name and, signed in, the password. **Turn off** also holds after a restart; **Save** changes
+  the name or password.
+- Phones on it reach everything on a development machine, only the user pages otherwise. The address
+  is the service's own (default `192.168.77.1`).
+- One radio, one channel: when the Wi-Fi joins or leaves a network, the hotspot restarts on the
+  Wi-Fi's channel (phones are off it for about 15 s). On a radar (DFS) channel there is no hotspot.
+- Joining a network from a page makes the hotspot step aside and come back afterwards.
 
 ## 6. Bag replay
 
@@ -314,6 +332,7 @@ Diagnostics page lists the active issues and what the device did about them; sta
 | Page does not open | Wrong address, network, or the dashboard is not running | `aio-dashboard urls` and `aio-dashboard status` on the device; check the cable. |
 | **403 Forbidden** | The computer is not in `access.allowed_clients` | Add its IP or network to the setting ([Configuration Reference](CONFIG.md)). |
 | Sign-in page says no password is set | No maintenance password yet | `aio-dashboard password`, then reload. |
+| No sign-in at all, sidebar says *No password (development machine)* | Installed with `--dev` (or `--without-security`) | For a device in the field: `sudo deploy/install.sh --with-security`. |
 | Back on the sign-in page | Signed out after 15 minutes without use | Sign in again; the page you were on opens afterwards. |
 | A page looks unstyled or shows *Unknown* after an update | The browser has old page files | Reload with **Ctrl+Shift+R**. |
 
@@ -329,7 +348,7 @@ Diagnostics page lists the active issues and what the device did about them; sta
 | **Fault**: *AIO NAV is running twice (pids …)* | Two AIO NAV processes | Stop (it stops all of them), then Start. If one comes back, find what starts it (System page, services). |
 | **Fault**: *aio-nav.service also starts AIO NAV at boot* | Two managers: the automatic start and `aio-nav.service` | Run the command the message gives (`sudo systemctl disable aio-nav.service`). |
 | **Fault**: *Automatic start gave up* | `autostart.max_attempts` is set and every attempt failed | Press Start; check the reason shown. |
-| **Fault**: *AIO NAV is not installed on this device* | The aio-nav-ros `install/` folder is missing or incomplete | Reinstall aio-nav-ros. |
+| **Fault**: *AIO NAV is not installed on this device* | The navigation package's (`aio_core_nav` or `aio-nav-ros`) `install/` folder is missing or incomplete | Reinstall the navigation package. |
 | **Starting**: *Waiting for the vehicle to be still* for a long time | The vehicle moves, or the limits are too tight for this vehicle | Measure the limits ([section 4](#4-still-detection)). |
 | **Starting**: *Waiting for the system clock to match GNSS time* | The receiver has no GNSS time yet | Wait; after 2 minutes AIO NAV starts anyway (event *System clock not corrected*). |
 
@@ -338,6 +357,7 @@ Diagnostics page lists the active issues and what the device did about them; sta
 | Symptom | Likely cause | What to do |
 |---------|--------------|------------|
 | No camera or IMU data (Live) | The sensor drivers are stopped; an operator Stop is kept | ROS 2 → Sensor drivers → **Start**; wait about 15 s. |
+| A driver unit **failed**, with a log line such as */dev/ttyUSB0 not present* | systemd keeps restarting it and it keeps dying | Fix what the line names (a cable, a device); System page. |
 | Event *Sensor drivers restarted* | The driver unit ran but the IMU sent nothing for 45 s | Nothing to do if it recovers; if it repeats, check the IMU cable and power. |
 | GNSS amber or red (*RTK float*, *SPP*, *No signal*) | Sky view, no corrections, antenna or receiver | The GNSS / RTK page names the likely cause. |
 | *GNSS: No signal* with *no GNSS message for …* | The receiver driver publishes no position | Check antenna and sky; restart the sensor drivers; driver log `~/openrtk330-basler-driver.log`. |
@@ -384,7 +404,7 @@ On the device:
 
 | Command | Does |
 |---------|------|
-| `aio-dashboard status` | Service state and the web addresses |
+| `aio-dashboard status` | Service state, the web addresses, and the installer's switches (automatic start, security) |
 | `aio-dashboard start` / `stop` / `restart` | Control the dashboard service (AIO NAV keeps running) |
 | `aio-dashboard logs` | Follow the dashboard's log |
 | `aio-dashboard config` | Edit `dashboard.yaml`, check it, offer a restart |

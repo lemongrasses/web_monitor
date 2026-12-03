@@ -24,7 +24,7 @@ Contents:
 | Device | NVIDIA Jetson (Orin NX / AGX), aarch64 |
 | System | Ubuntu 22.04 with Python 3.10 |
 | ROS 2 | Humble, in `/opt/ros/humble` |
-| AIO NAV | aio-nav-ros installed for the service user (the installer finds its `install/` folder) |
+| AIO NAV | The navigation package, `aio_core_nav` (or the older `aio-nav-ros`), installed for the service user. The dashboard finds which one is there |
 | Sensor drivers | The OpenRTK330 / camera drivers as a systemd user unit |
 | Optional | `chrony` (system clock from GNSS time); NetworkManager (Wi-Fi); `dnsmasq` and `nft` or `iptables` (hotspot) |
 
@@ -46,7 +46,9 @@ sudo ./install.sh --user jetson
 cd .. && rm -rf aio-dashboard-*          # nothing with source code is left on the device
 ```
 
-`--user` is the account that runs ROS and AIO NAV (default: the user running `sudo`).
+`--user` is the account that runs ROS and AIO NAV (default: the user running `sudo`). A plain run
+like this installs every optional part and sets the device up for the field
+([section 2.3](#23-installer-options)).
 
 **Building a release package** (once, on a build machine of the same kind: an Orin with the same
 Python version):
@@ -72,15 +74,28 @@ Installing a release over a source install removes the old source files from `/o
 
 ### 2.3 Installer options
 
-The first run shows a menu of the [optional parts](#3-optional-parts): type their numbers to switch
-them on or off, Enter to continue, `q` to quit without changes. Later runs install the same parts
-without asking.
+A plain run installs **every** [optional part](#3-optional-parts) this system can run, and sets the
+two **switches** for a device in the field. The first run in a terminal (or `--choose`) shows a menu
+with everything ticked: type numbers to switch parts or switches off, Enter to continue, `q` to quit
+without changes. What you switch off is remembered (`no-<part>` in `config/installed-options`) and
+left out by later plain runs until you switch it on again.
+
+| Switch | On (default: a device in the field) | Off |
+|--------|-------------------------------------|-----|
+| `autostart` | AIO NAV and DSO start by themselves at power-on and restart after a failure | AIO NAV runs only when started on the Overview page |
+| `security` | The maintenance password and `access.allowed_clients` apply | No password, any computer may open the pages, and the service user may run `aio-dashboard start / stop / restart` without `sudo`. **Never ship a device like this** |
+
+`--dev` switches both off: a **development machine**. The dashboard itself always starts at
+power-on. `aio-dashboard status` shows the two switches.
 
 | Option | Does |
 |--------|------|
 | `--user U` | The service user (default: the user running `sudo`) |
-| `--choose` | Show the menu of optional parts again |
-| `--with-<part>` / `--without-<part>` | Switch a part on or off without the menu (`sysmon`, `replay`, `wifi`, `hotspot`) |
+| *(none)* | Every optional part, except the ones switched off before; both switches on |
+| `--all` | Every optional part and both switches, also the ones switched off before |
+| `--dev` | A development machine: `--without-autostart --without-security` |
+| `--choose` | Show the menu again |
+| `--with-<part>` / `--without-<part>` | Switch a part (`sysmon`, `replay`, `wifi`, `hotspot`) or a switch (`autostart`, `security`) on or off without the menu |
 | `--list` | What is installed and chosen (no `sudo` needed) |
 | `--dry-run` | What an install would add or remove, then stop (no `sudo` needed) |
 | `--yes`, `-y` | Never ask (for scripts) |
@@ -88,13 +103,13 @@ without asking.
 | `--prefix P` | Install folder (default `/opt/aio-dashboard`) |
 | `--with-aio-nav PATH` | Also install `aio-nav.service` for AIO NAV (it is not enabled at boot while the dashboard starts AIO NAV itself) |
 
-Without a terminal (a script), the first run keeps the parts already on the machine (none on a fresh
-install): use `--with-<part>`.
+A part the system cannot run yet (no `nmcli`, no `dnsmasq`, …) is left out with a note; the next
+plain run adds it once the tool is installed. Check what a run would do with `--dry-run`.
 
 ## 3. Optional parts
 
-Features that not every device needs. They are not installed by default, and the dashboard works
-without them.
+Features that not every device needs. A plain install puts them all on; switch off the ones a
+device should not have (`--without-<part>` or the menu). The dashboard works without any of them.
 
 | Part | Adds | Switched off in the settings by | Release package |
 |------|------|---------------------------------|-----------------|
@@ -105,22 +120,21 @@ without them.
 
 Without the `wifi` part the Wi-Fi panel is still shown, but changes are refused.
 
-Which parts for which device:
+A part switched off is removed (the recorder's records in `/var/log/aio-sysmon` are kept; switching
+off `hotspot` deletes the hotspot profile).
 
-| Device | Suggested parts |
-|--------|-----------------|
-| Delivered to a customer | `wifi`, `hotspot` (first connection in the field), `sysmon` |
-| Test or development device | all |
-
-A part switched off is removed on the next run (the recorder's records in `/var/log/aio-sysmon` are
-kept; switching off `hotspot` deletes the hotspot profile).
+**Hotspot as a system service.** Where the `aio_install` hotspot module is installed
+(`aio-hotspot.service`, hostapd on a second interface), the Wi-Fi can join a network and be a
+hotspot at once, and the pages use that service instead of the NetworkManager hotspot (its own
+settings: `/etc/aio-hotspot/config.env`, default address `192.168.77.1`). See the
+[Configuration Reference](CONFIG.md), `wifi`.
 
 ## 4. First-time setup
 
 The shipped settings work without edits: most values are detected at start-up. On a new device:
 
 1. **Set the maintenance password.** There is no default; until it is set, the Maintenance view
-   stays locked.
+   stays locked. (Not on a development machine installed with `--dev`: it has no password.)
    ```bash
    aio-dashboard password
    ```
@@ -147,8 +161,8 @@ What the dashboard detects by itself (each can be pinned in the settings):
 
 | Setting | Detected as |
 |---------|-------------|
-| `nav.aio_nav_config` | The newest `aio_nav.yaml` under `/home/*/aio-nav-ros/install/…` or `~/.local/opt/aio-nav-ros/…` (or `$AIO_NAV_CONFIG`) |
-| `data.roots` | The folder of an absolute `fusion_txt_path`, else `output/` next to aio-nav-ros `install/` |
+| `nav.aio_nav_config` | The newest `aio_nav.yaml` of `aio_core_nav` or `aio_nav_ros` under `/home/*/<clone>/install/…` or `~/.local/opt/<name>/…` (or `$AIO_NAV_CONFIG`); `nav.package` picks one when both are installed |
+| `data.roots` | The folder of an absolute `fusion_txt_path`, else `output/` next to the navigation package's `install/` |
 | `network.sensor_interface` | The interface that routes to the sensors, else the default-route interface |
 | ROS topics, Live view topics | The first topic of the right message type |
 | The environment | Network, RTK and vehicle ([User Guide](USER_GUIDE.md#33-the-environment)) |
@@ -173,6 +187,7 @@ Besides `/opt/aio-dashboard` and its service, the installer makes the device run
 | Closed hotspot (`hotspot`) | `/etc/NetworkManager/dispatcher.d/50-aio-hotspot` | Nothing is forwarded to or from the hotspot |
 | System journal kept on disk (`sysmon`) | `/etc/systemd/journald.conf.d/aio-persistent.conf` (300 MB) | Kernel messages survive a freeze or a power cut |
 | The `aio-dashboard` command | `/usr/local/bin/aio-dashboard` | Day-to-day control ([Maintenance Guide](MAINTENANCE.md#8-the-aio-dashboard-command)) |
+| AIO NAV launcher | `/opt/aio-dashboard/bin/aio-nav` | Starts AIO NAV of `aio_core_nav`, which has no launcher of its own |
 
 If `restartable` or `unit` under `services` changes later, run the installer again: the restart
 permission is generated from the installed settings.
@@ -204,6 +219,9 @@ The device is meant for a **closed sensor network**. Within it:
   environment (saying *No RTK here* needs a confirmation). Everything else is on the Maintenance view
   (`:8081`), which needs the password. Each port serves only its own pages.
 - **Who may connect.** Keep `access.allowed_clients` to the computers that need it.
+- **Development machines** (`--dev`, or `--without-security`) have no password and no client list:
+  the terminal is then an open shell for anyone who reaches port 8081. The Maintenance sidebar says
+  *No password (development machine)*, and the event log warns at every start. Never ship one.
 - **The password.** Stored as a salted hash (no default). Sessions end after 15 minutes without use;
   repeated wrong passwords lock out briefly. `maintenance.lock: tools` lets anyone view the
   Maintenance pages and asks for the password only for changes.

@@ -211,7 +211,7 @@ that each one is on the right side.
 
 | Card | What it does |
 |------|--------------|
-| **Wi-Fi** | Shows the Wi-Fi network in use; choose another one, enter its password and **Connect**. If it fails, the device goes back to the previous network by itself. Wi-Fi can only be changed from a computer connected **by cable**, so a change cannot cut off the page you are using. |
+| **Wi-Fi** | Shows the Wi-Fi network in use; choose another one, enter its password and **Connect**. If it fails, the device goes back to the previous network by itself. **Disconnect** leaves the network (the device remembers it) until a network is chosen again. Wi-Fi can only be changed from a computer connected **by cable**, so a change cannot cut off the page you are using. |
 | **Environment** | What the device found out about this place ([section 3.3](#33-the-environment)): **Network** (read only), **RTK corrections** and **Vehicle connected**. Each says how it was detected. Change it only if it is wrong: *Auto (…)* uses the detection, *Yes* and *No* set it by hand. Choosing *No* for RTK asks first, because Ready can then be given with a position accurate to only a few metres. |
 | **Automatic start** | Whether AIO NAV starts by itself after power-on, and what it is waiting for. **Resume** here does the same as on the Overview. |
 | **Vehicle link** | Where the data goes on the vehicle, and how many Ready signals were sent. Read only. |

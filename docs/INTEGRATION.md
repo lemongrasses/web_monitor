@@ -190,15 +190,15 @@ uses domain 13 (network).
 
 When enabled in `aio_nav.yaml` (`save_fusion_txt`, `save_parsed_txt`), AIO NAV writes tab-separated
 text logs once alignment is complete, into its log folder (the folder of `fusion_txt_path`, or
-`output/` next to aio-nav-ros). Users download them from the **Data** page.
+`output/` next to the navigation package). Users download them from the **Data** page.
 
 | File | Content |
 |------|---------|
 | `AIO-NAV.txt` (the name set by `fusion_txt_path`) | The navigation solution at the output rate: time, position, velocity, attitude, accuracy, IMU errors, flags |
 | `AIO-NAV_imu.txt`, `AIO-NAV_gnss.txt`, `AIO-NAV_odom.txt` | The sensor inputs, parsed (`save_parsed_txt`) |
 
-> **To be added:** the column layout of each file. It is defined by aio-nav-ros; until it is
-> written here, ask the navigation team.
+> **To be added:** the column layout of each file. It is defined by the navigation package
+> (`aio_core_nav`); until it is written here, ask the navigation team.
 
 # Part B: Readiness for the vehicle (0x05)
 

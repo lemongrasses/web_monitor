@@ -369,7 +369,7 @@ PYTHONPATH=.devdeps python3 -m unittest discover -s tests -t .
 | Package | Holds |
 |---------|-------|
 | `__main__.py` | The wiring: builds every part, connects the layers, starts the two servers |
-| `config.py` | `dashboard.yaml` and the active aio-nav-ros settings file (re-read when it changes) |
+| `config.py` | `dashboard.yaml` and the active AIO NAV settings file of either navigation package, `aio_core_nav` or `aio_nav_ros` (re-read when it changes) |
 | `nav/` | `decoder.py` (0x04), `trajectory.py` (last 60 s at 10 Hz, older at 1 Hz) |
 | `collectors/` | `nav_udp`, `system`, `services`, `network`, `recording`, `ros2` (sampled), `gnss_monitor`, `gnss_diag`, `gnss_time`, `speed`, `dso_watchdog`, `ros_guard`, `hotspot_relay`, `fake` |
 | `state/` | `health.py` (the step), `readiness.py`, `environment.py`, `still.py`, `indicator.py`, `store.py` |

@@ -96,7 +96,7 @@ flowchart LR
 
 | 部分 | 加了什麼 | 開關 | 依賴 |
 |------|----------|------|------|
-| `replay` | Live / Bag 切換、Bag 播放器 | `modules.replay.enabled` | 兩份 aio-nav-ros 設定檔(live / bag) |
+| `replay` | Live / Bag 切換、Bag 播放器 | `modules.replay.enabled` | 兩份 AIO NAV 設定檔(live / bag) |
 | `sysmon` | 系統黑盒子(獨立 service) | 無 | — |
 | `wifi` | 讓服務使用者改 Wi-Fi 的權限 | `wifi.enabled`(只管面板顯示) | NetworkManager |
 | `hotspot` | 把 Wi-Fi 變成熱點、封包複本 | `wifi.hotspot.enabled: auto`、`relay_udp` | **`wifi`**、dnsmasq、nft / iptables |
